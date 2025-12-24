@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống thi thử TSA - Full Feature</title>
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+
+    <style>
+        :root { --primary: #b10000; --bg: #f4f7fa; --sidebar: #ffffff; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; background: var(--bg); overflow: hidden; }
+        
+        header { background: var(--primary); color: white; padding: 10px 25px; display: flex; justify-content: space-between; align-items: center; z-index: 100; }
+        .timer { background: white; color: #333; padding: 5px 15px; border-radius: 4px; font-weight: bold; font-size: 20px; border: 2px solid #ddd; }
+        .timer.warning { color: #d9534f; border-color: #d9534f; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.4; } }
+
+        .main-layout { display: flex; flex: 1; overflow: hidden; }
+        .sidebar { width: 280px; background: var(--sidebar); border-right: 1px solid #ddd; padding: 20px; overflow-y: auto; }
+        .question-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+        .q-net { aspect-ratio: 1/1; border: 1px solid #ccc; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 5px; font-size: 14px; background: #fff; }
+        .q-net.answered { background: #444; color: white; }
+        .q-net.active { border: 2.5px solid #ff9800; font-weight: bold; }
+
+        .content-area { flex: 1; padding: 30px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+        .question-card { background: white; width: 100%; max-width: 800px; padding: 35px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .q-text { font-size: 1.15rem; line-height: 1.7; margin-bottom: 25px; color: #1a1a1a; }
+        
+        .option-item { border: 1px solid #dee2e6; padding: 12px; margin-bottom: 10px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; }
+        .option-item.selected { background: #fff5f5; border-color: var(--primary); color: var(--primary); font-weight: bold; }
+        .fill-input { padding: 12px; width: 200px; font-size: 18px; border: 2px solid #ddd; border-radius: 6px; }
+        .ds-table { width: 100%; border-collapse: collapse; }
+        .ds-table td, .ds-table th { border: 1px solid #eee; padding: 10px; text-align: center; }
+
+        footer { background: white; padding: 15px 40px; border-top: 1px solid #ddd; display: flex; justify-content: space-between; }
+        .btn { padding: 10px 25px; border-radius: 5px; cursor: pointer; font-weight: bold; border: none; transition: 0.2s; }
+        .btn-nav { background: #6c757d; color: white; }
+        .btn-submit { background: var(--primary); color: white; }
+        .btn-admin { background: #333; color: white; font-size: 12px; }
+
+        /* Admin & Result Overlay */
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 1000; display: none; align-items: center; justify-content: center; }
+        .modal { background: white; padding: 30px; border-radius: 12px; width: 90%; max-width: 500px; max-height: 80vh; overflow-y: auto; }
+        textarea { width: 100%; height: 200px; margin: 10px 0; font-family: monospace; }
+        .score-box { text-align: center; font-size: 24px; color: var(--primary); font-weight: bold; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div><strong>HỆ THỐNG THI TSA - ĐỀ TDMTSA01</strong></div>
+    <div style="display: flex; gap: 10px; align-items: center;">
+        <button class="btn btn-admin" onclick="toggleModal('admin-modal')">⚙ Cấu hình</button>
+        <div id="timer" class="timer">60:00</div>
+    </div>
+</header>
+
+<div class="main-layout">
+    <div class="sidebar">
+        <h3 style="font-size: 14px; color: #666; margin-bottom: 15px;">DANH SÁCH CÂU HỎI</h3>
+        <div class="question-grid" id="question-grid"></div>
+    </div>
+    <div class="content-area">
+        <div class="question-card" id="question-card"></div>
+    </div>
+</div>
+
+<div id="admin-modal" class="overlay">
+    <div class="modal">
+        <h3>Cấu hình đề thi (JSON)</h3>
+        <textarea id="json-input"></textarea>
+        <button class="btn btn-submit" style="width: 100%;" onclick="loadNewData()">Cập nhật đề mới</button>
+        <button class="btn btn-nav" style="width: 100%; margin-top: 10px;" onclick="toggleModal('admin-modal')">Đóng</button>
+    </div>
+</div>
+
+<div id="result-modal" class="overlay">
+    <div class="modal">
+        <div class="score-box" id="final-score"></div>
+        <div id="score-details" style="line-height: 1.6;"></div>
+        <button class="btn btn-nav" style="width: 100%; margin-top: 20px;" onclick="location.reload()">Làm lại bài mới</button>
+    </div>
+</div>
+
+<footer>
+    <div>
+        <button class="btn btn-nav" onclick="changeQ(-1)">Câu trước</button>
+        <button class="btn btn-nav" onclick="changeQ(1)">Câu sau</button>
+    </div>
+    <button class="btn btn-submit" onclick="confirmSubmit()">Nộp bài</button>
+</footer>
+
+<script>
+    // Dữ liệu mẫu (Chuẩn đề thầy Ái từ file PDF)
+    let quizData = [
+        { type: "fill", q: "Cho lăng trụ đều $ABCD.A'B'C'D'$ có cạnh đáy bằng $4$, chiều cao bằng $6$. Góc giữa $BD'$ và $(ABCD)$ là (độ):", c: "47" },
+        { type: "single", q: "Hàm số nào sau đây là hàm số chẵn?", a: ["$y=\\cos x$", "$y=\\sin x$", "$y=\\tan x$", "$y=\\cot x$"], c: "$y=\\cos x$" },
+        { type: "ds", q: "Cho $f(x) = x^3 - 3(m+1)x^2 + 3(m^2-1)x + 1$. Xét các mệnh đề:", sub: ["Khi $m=-1$, hàm số đạt cực tiểu tại $x=0$", "Điều kiện cần và đủ để cực đại tại $x=0$ là $f'(0)=0, f''(0)<0$"], c: ["S", "Đ"] },
+        { type: "multiple", q: "Trong các số sau, số nào là số nguyên tố?", a: ["2", "3", "4", "5"], c: ["2", "3", "5"] }
+    ];
+
+    let currentIdx = 0;
+    let userAnswers = [];
+    let timeLeft = 3600;
+
+    function init() {
+        userAnswers = new Array(quizData.length).fill(null);
+        document.getElementById('json-input').value = JSON.stringify(quizData, null, 2);
+        renderGrid();
+        showQ(0);
+        startTimer();
+    }
+
+    function renderGrid() {
+        const grid = document.getElementById('question-grid');
+        grid.innerHTML = '';
+        quizData.forEach((_, i) => {
+            const div = document.createElement('div');
+            let answered = userAnswers[i] !== null;
+            if(quizData[i].type === 'ds' && userAnswers[i]) answered = userAnswers[i].every(v => v !== null);
+            if(quizData[i].type === 'multiple' && userAnswers[i]) answered = userAnswers[i].length > 0;
+            
+            div.className = `q-net ${answered ? 'answered' : ''} ${i === currentIdx ? 'active' : ''}`;
+            div.innerText = i + 1;
+            div.onclick = () => showQ(i);
+            grid.appendChild(div);
+        });
+    }
+
+    function showQ(index) {
+        currentIdx = index;
+        const data = quizData[index];
+        const card = document.getElementById('question-card');
+        let html = `<div class="q-text"><b>Câu ${index + 1}:</b> ${data.q}</div>`;
+
+        if (data.type === 'single') {
+            html += data.a.map(opt => `<div class="option-item ${userAnswers[index] === opt ? 'selected' : ''}" onclick="saveAns('${opt}')">${opt}</div>`).join('');
+        } else if (data.type === 'multiple') {
+            if(!userAnswers[index]) userAnswers[index] = [];
+            html += data.a.map(opt => `<div class="option-item ${userAnswers[index].includes(opt) ? 'selected' : ''}" onclick="saveMultiple('${opt}')">${opt}</div>`).join('');
+        } else if (data.type === 'ds') {
+            if(!userAnswers[index]) userAnswers[index] = new Array(data.sub.length).fill(null);
+            html += `<table class="ds-table"><tr><th>Mệnh đề</th><th>Đúng</th><th>Sai</th></tr>` + 
+                data.sub.map((s, si) => `<tr><td style="text-align:left">${s}</td>
+                <td><input type="radio" name="ds${si}" onclick="saveDS(${si},'Đ')" ${userAnswers[index][si]==='Đ'?'checked':''}></td>
+                <td><input type="radio" name="ds${si}" onclick="saveDS(${si},'S')" ${userAnswers[index][si]==='S'?'checked':''}></td></tr>`).join('') + `</table>`;
+        } else if (data.type === 'fill') {
+            html += `<input type="text" class="fill-input" value="${userAnswers[index] || ''}" oninput="saveAns(this.value)" placeholder="Đáp số...">`;
+        }
+
+        card.innerHTML = html;
+        renderMathInElement(card, { delimiters: [{left: "$", right: "$", display: false}] });
+        renderGrid();
+    }
+
+    window.saveAns = (v) => { userAnswers[currentIdx] = v; renderGrid(); showQ(currentIdx); };
+    window.saveDS = (si, v) => { userAnswers[currentIdx][si] = v; renderGrid(); };
+    window.saveMultiple = (v) => {
+        let arr = userAnswers[currentIdx];
+        if(arr.includes(v)) userAnswers[currentIdx] = arr.filter(i => i !== v);
+        else userAnswers[currentIdx].push(v);
+        showQ(currentIdx);
+    };
+
+    window.changeQ = (s) => { let n = currentIdx + s;
